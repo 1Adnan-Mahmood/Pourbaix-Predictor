@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>CorroMap visitors</title>
+<style>
+  :root { --band:#22505f; --ink:#16202c; --muted:#5a6473; --line:#dfe3e8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--ink); background:#f6f7f9; }
+  header { background:var(--band); color:#fff; padding:22px 24px; }
+  header h1 { margin:0; font:700 30px Georgia, serif; }
+  main { max-width:1200px; margin:0 auto; padding:18px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:14px; }
+  .stats { display:flex; gap:12px; flex-wrap:wrap; }
+  .stat { flex:1 1 160px; background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px; }
+  .stat b { display:block; font-size:28px; } .stat span { color:var(--muted); font-size:13px; }
+  input, select, button { font:inherit; padding:8px 12px; border:1px solid var(--line); border-radius:8px; }
+  button { background:var(--band); color:#fff; border-color:var(--band); cursor:pointer; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; border-bottom:2px solid var(--ink); }
+  .scroll { overflow-x:auto; } .muted { color:var(--muted); } .err { color:#b42318; }
+</style>
+</head>
+<body>
+<header><h1>CorroMap visitors</h1><div>Private page. Needs your admin key.</div></header>
+<main>
+  <div class="card" id="login">
+    <label for="key">Admin key</label><br>
+    <input id="key" type="password" autocomplete="current-password" style="width:min(380px,100%)">
+    <button id="go">Show visitors</button> <span id="msg" class="err"></span>
+  </div>
+  <div id="out" hidden>
+    <div class="stats">
+      <div class="stat"><b id="sV">0</b><span>visits</span></div>
+      <div class="stat"><b id="sU">0</b><span>different people (browsers)</span></div>
+      <div class="stat"><b id="sN">0</b><span>gave a name</span></div>
+      <div class="stat"><b id="sT">0</b><span>visits today</span></div>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <input id="q" placeholder="Filter by name, city, country…" style="width:min(380px,100%)">
+      <select id="ty"><option value="">All</option><option value="visit">Visits</option><option value="name">Names given</option></select>
+      <button id="ref">Refresh</button> <button id="csv">Download CSV</button>
+      <div class="scroll" style="margin-top:10px"><table><thead><tr><th>Time (Pakistan)</th><th>Name</th><th>Place</th><th>Device</th><th>Came from</th><th>Type</th></tr></thead><tbody id="tb"></tbody></table></div>
+      <p class="muted">Locations come from the visitor's network (Vercel), so they are approximate. Names appear only if the visitor typed one.</p>
+    </div>
+    <div class="card"><h2 style="margin:0 0 8px;font-size:18px">Suggestions <span class="muted" id="sgN"></span></h2>
+      <p class="muted" style="margin-top:0">The full list, with a Status column you can edit, is in your Google Sheet.</p>
+      <div class="scroll"><table><thead><tr><th>Time (Pakistan)</th><th>Type</th><th>Suggestion</th><th>Name</th><th>Context</th></tr></thead><tbody id="sgB"></tbody></table></div></div>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const fmtT = t => new Date(t).toLocaleString("en-GB", { timeZone:"Asia/Karachi", day:"numeric", month:"short", hour:"2-digit", minute:"2-digit" });
+let rows = [];
+async function load() {
+  const key = $("key").value.trim(); if (!key) { $("msg").textContent = "Type your key."; return; }
+  $("msg").textContent = "Loading…";
+  try {
+    const r = await fetch("/api/visitors?limit=5000", { headers:{ "x-admin-key": key } }); const d = await r.json();
+    if (!r.ok) { $("msg").textContent = d.error || "Error " + r.status; return; }
+    try { sessionStorage.setItem("cm_admin", key); } catch (e) {}
+    $("msg").textContent = ""; $("out").hidden = false; rows = d.rows;
+    $("sV").textContent = d.visits.toLocaleString("en-GB"); $("sU").textContent = d.unique.toLocaleString("en-GB"); $("sN").textContent = d.named.toLocaleString("en-GB");
+    const today = new Date().toLocaleDateString("en-GB", { timeZone:"Asia/Karachi" });
+    $("sT").textContent = rows.filter(x => x.type === "visit" && new Date(x.t).toLocaleDateString("en-GB", { timeZone:"Asia/Karachi" }) === today).length;
+    const sg = d.suggestions || []; $("sgN").textContent = `(${sg.length})`;
+    $("sgB").innerHTML = sg.map(x => `<tr><td>${esc(fmtT(x.time))}</td><td>${esc(x.kind)}</td><td style="white-space:pre-wrap;max-width:420px">${esc(x.text)}</td><td>${esc(x.name) || '<span class="muted">anonymous</span>'}</td><td>${esc(x.context)}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">No suggestions yet.</td></tr>`;
+    render();
+  } catch (e) { $("msg").textContent = "Could not reach the server."; }
+}
+function render() {
+  const q = $("q").value.trim().toLowerCase(), ty = $("ty").value;
+  const list = rows.filter(x => (!ty || x.type === ty) && (!q || [x.name, x.city, x.country, x.ref].join(" ").toLowerCase().includes(q)));
+  $("tb").innerHTML = list.map(x => `<tr><td>${esc(fmtT(x.t))}</td><td>${x.name ? esc(x.name) : '<span class="muted">anonymous</span>'}</td><td>${esc([x.city, x.country].filter(Boolean).join(", ")) || '<span class="muted">unknown</span>'}</td><td>${esc(x.device)}</td><td>${esc(x.ref) || '<span class="muted">direct</span>'}</td><td>${x.type === "name" ? "name given" : "visit"}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">No visits yet.</td></tr>`;
+}
+function csv() {
+  const head = ["time_utc","type","name","city","country","device","came_from","visitor_id"];
+  const q = v => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
+  const body = rows.map(x => [x.t, x.type, x.name, x.city, x.country, x.device, x.ref, x.vid].map(q).join(","));
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([[head.join(","), ...body].join("\n")], { type:"text/csv" })); a.download = "corromap_visitors.csv"; a.click();
+}
+$("go").onclick = load; $("ref").onclick = load; $("csv").onclick = csv; $("q").oninput = render; $("ty").onchange = render;
+$("key").addEventListener("keydown", e => { if (e.key === "Enter") load(); });
+try { const k = sessionStorage.getItem("cm_admin"); if (k) { $("key").value = k; load(); } } catch (e) {}
+</script>
+</body>
+</html>
