@@ -80,3 +80,4 @@ Developed by Adnan Mahmood. Portfolio: https://adnan-portfolio-mgtc1f4kv-adnan-m
 - D. D. Wagman et al., "The NBS tables of chemical thermodynamic properties," *J. Phys. Chem. Ref. Data* 11, Suppl. 2, 1982.
 - M. Pourbaix, *Atlas of Electrochemical Equilibria in Aqueous Solutions*, NACE, 1974.
 - D. A. Jones, *Principles and Prevention of Corrosion*, 2nd ed., Prentice Hall, 1996.
+Updated 17 Dec
