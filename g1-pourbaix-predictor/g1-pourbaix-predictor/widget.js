@@ -8,6 +8,8 @@
  * data-title  optional name shown in the suggestion box, e.g. "Adnan's portfolio".
  * data-count  "off" hides the visit count (still counted).
  * data-position "top" puts the visit count at the top right of the page (like CorroMap); default is bottom left.
+ * data-target  CSS selector of an element (e.g. "header .wrap") to place the count inside, at its top right,
+ *              as a clear pill like CorroMap's. Best for a dark header.
  * data-suggest "off" hides the suggestion button.
  * Visits and suggestions go to the same database and Google Sheet as CorroMap.
  */
@@ -19,7 +21,8 @@
   var site = (me.getAttribute("data-site") || "site").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 30) || "site";
   var title = me.getAttribute("data-title") || document.title || site;
   var showCount = me.getAttribute("data-count") !== "off", showSuggest = me.getAttribute("data-suggest") !== "off";
-  var top = me.getAttribute("data-position") === "top";
+  var top = me.getAttribute("data-position") === "top", target = me.getAttribute("data-target");
+  var inline = null; // count shown inside the page's own header
 
   function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
   function vid() { var v = store("aw_vid"); if (!v) { v = Math.random().toString(36).slice(2) + Date.now().toString(36); store("aw_vid", v); } return v; }
@@ -69,6 +72,25 @@
     document.body.appendChild(host);
     if (showSuggest) $("s").hidden = false;
     if (top) $("c").className += " top";
+    var tEl = target && document.querySelector(target);
+    if (tEl && showCount) {
+      if (!document.getElementById("aw-style")) {
+        var st = document.createElement("style"); st.id = "aw-style";
+        st.textContent = ".aw-count{position:absolute;top:0;right:16px;display:inline-flex;align-items:center;gap:8px;padding:9px 18px;border-radius:999px;" +
+          "border:1.5px solid rgba(255,255,255,.75);background:rgba(255,255,255,.12);color:#fff;font:600 15px/1.2 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;" +
+          "cursor:pointer;z-index:5;animation:awIn .5s ease-out}.aw-count:hover{background:rgba(255,255,255,.22)}" +
+          ".aw-count:focus-visible{outline:3px solid #fde68a;outline-offset:2px}.aw-count[hidden]{display:none}" +
+          "@keyframes awIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}" +
+          "@media(max-width:640px){.aw-count{position:static;margin:0 0 12px;font-size:14px;padding:7px 14px}}" +
+          "@media print{.aw-count{display:none}}@media(prefers-reduced-motion:reduce){.aw-count{animation:none}}";
+        document.head.appendChild(st);
+      }
+      if (getComputedStyle(tEl).position === "static") tEl.style.position = "relative";
+      inline = document.createElement("button");
+      inline.type = "button"; inline.className = "aw-count"; inline.hidden = true; inline.title = "Visits";
+      inline.addEventListener("click", function () { alert(inline.title); });
+      tEl.insertBefore(inline, tEl.firstChild);
+    }
     $("nm").value = store("aw_name") || "";
     // count the visit once per browser session per site
     var sk = "aw_s_" + site, first = true;
@@ -79,7 +101,11 @@
     p.then(function (d) {
       if (typeof d.visits !== "number") return;
       try { sessionStorage.setItem(sk, "1"); } catch (e) {}
-      if (showCount) {
+      if (inline) {
+        inline.textContent = "\uD83D\uDC41 " + fmt(d.visits) + (d.visits === 1 ? " visit" : " visits");
+        inline.title = fmt(d.visits) + " visits from " + fmt(d.unique || 0) + " people";
+        inline.hidden = false;
+      } else if (showCount) {
         $("n").textContent = fmt(d.visits) + (d.visits === 1 ? " visit" : " visits");
         $("c").title = fmt(d.visits) + " visits from " + fmt(d.unique || 0) + " people";
         $("c").hidden = false;
