@@ -7,6 +7,7 @@
  * data-site   short name for the website (letters, numbers, dashes). Each name has its own count.
  * data-title  optional name shown in the suggestion box, e.g. "Adnan's portfolio".
  * data-count  "off" hides the visit count (still counted).
+ * data-position "top" puts the visit count at the top right of the page (like CorroMap); default is bottom left.
  * data-suggest "off" hides the suggestion button.
  * Visits and suggestions go to the same database and Google Sheet as CorroMap.
  */
@@ -18,6 +19,7 @@
   var site = (me.getAttribute("data-site") || "site").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 30) || "site";
   var title = me.getAttribute("data-title") || document.title || site;
   var showCount = me.getAttribute("data-count") !== "off", showSuggest = me.getAttribute("data-suggest") !== "off";
+  var top = me.getAttribute("data-position") === "top";
 
   function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
   function vid() { var v = store("aw_vid"); if (!v) { v = Math.random().toString(36).slice(2) + Date.now().toString(36); store("aw_vid", v); } return v; }
@@ -28,13 +30,15 @@
   function fmt(n) { return Number(n).toLocaleString("en-GB"); }
 
   var host = document.createElement("div");
-  host.style.cssText = "position:fixed;inset:auto 0 0 0;z-index:2147483000;pointer-events:none;";
+  host.style.cssText = "position:absolute;top:0;left:0;width:100%;height:0;z-index:2147483000;pointer-events:none;";
   var root = host.attachShadow ? host.attachShadow({ mode: "open" }) : host;
   root.innerHTML =
     '<style>' +
     ':host{all:initial}*{box-sizing:border-box;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}' +
     '.pill{pointer-events:auto;position:fixed;bottom:16px;display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:9px 15px;font-size:14px;cursor:pointer;border:0;box-shadow:0 4px 16px rgba(0,0,0,.18)}' +
     '.count{left:16px;background:#22505f;color:#fff}' +
+    '.count.top{position:absolute;top:18px;bottom:auto;left:auto;right:18px;background:rgba(15,27,45,.55);border:1.5px solid rgba(255,255,255,.6);box-shadow:none;backdrop-filter:blur(4px)}' +
+    '.count.top:hover{background:rgba(15,27,45,.75)}' +
     '.sug{right:16px;background:#fde68a;color:#854d0e;font-weight:700;border:2px solid #e0a100}' +
     '.sug:hover{background:#fcd34d}.pill:focus-visible{outline:3px solid #e0a100;outline-offset:2px}' +
     '.panel{pointer-events:auto;position:fixed;right:16px;bottom:72px;width:min(360px,calc(100vw - 32px));background:#fff;color:#16202c;border:2px solid #e0a100;border-radius:14px;box-shadow:0 10px 36px rgba(0,0,0,.25);padding:16px}' +
@@ -64,6 +68,7 @@
   function mount() {
     document.body.appendChild(host);
     if (showSuggest) $("s").hidden = false;
+    if (top) $("c").className += " top";
     $("nm").value = store("aw_name") || "";
     // count the visit once per browser session per site
     var sk = "aw_s_" + site, first = true;
