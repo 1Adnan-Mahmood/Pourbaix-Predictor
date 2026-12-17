@@ -1152,15 +1152,17 @@ async function logVisit() {
     const r = await fetch("/api/visit", { method:"POST", headers:{ "Content-Type":"application/json" },
       body:JSON.stringify({ vid:visitorId(), name:store.get(NKEY) || "", ref:document.referrer.slice(0, 200), page:location.hash.slice(0, 40) }) });
     if (!r.ok || !showVisits(await r.json())) return;
+    try { sessionStorage.setItem("corromap_s", "1"); } catch (e) {}
     if (!store.get(AKEY) && !store.get(NKEY)) $("whoCard").hidden = false;
     if (!document.querySelector("script[data-va]")) { const sc = document.createElement("script"); sc.defer = true; sc.src = "/_vercel/insights/script.js"; sc.dataset.va = "1"; document.head.appendChild(sc); }
   } catch (e) {}
 }
-$("visitBtn").addEventListener("click", () => openModal("Visitors", `<p style="font-size:18px">${esc($("visitBtn").title)}.</p><p class="small">A visit is counted once per browser session. Names appear only if a visitor chooses to type one.</p>`));
+$("visitBtn").addEventListener("click", () => { openModal("Visitors", `<p style="font-size:18px">${esc($("visitBtn").title)}.</p><p class="small">A visit is counted once per browser session. Names appear only if a visitor chooses to type one.</p>${store.get(NKEY) ? `<p>Your name is saved as <b>${esc(store.get(NKEY))}</b>.</p>` : `<button class="btn sm" id="whoOpen">Add my name</button>`}`);
+  const b = document.getElementById("whoOpen"); if (b) b.onclick = () => { closeModal(); $("whoCard").hidden = false; $("whoName").focus(); }; });
 $("whoSave").addEventListener("click", () => { const n = $("whoName").value.trim(); if (!n) { $("whoName").focus(); return; } store.set(NKEY, n); store.set(AKEY, "1"); $("whoCard").hidden = true;
   fetch("/api/visit", { method:"POST", headers:{ "Content-Type":"application/json" }, body:JSON.stringify({ vid:visitorId(), name:n, nameOnly:true }) }).catch(() => {}); });
 $("whoSkip").addEventListener("click", () => { store.set(AKEY, "1"); $("whoCard").hidden = true; });
-(() => { let first = true; try { first = !sessionStorage.getItem("corromap_s"); sessionStorage.setItem("corromap_s", "1"); } catch (e) {}
+(() => { let first = true; try { first = !sessionStorage.getItem("corromap_s"); } catch (e) {}
   if (first) logVisit(); else fetch("/api/visit").then(r => r.ok ? r.json() : null).then(showVisits).catch(() => {}); })();
 // =============== Suggestions (sent to the author's Google Sheet through /api/suggest) ===============
 $("sgName").value = store.get(NKEY) || "";
