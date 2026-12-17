@@ -107,7 +107,7 @@
         <path d="M95 70 A5 5 0 0 0 100 75" stroke="#2f6577" stroke-width="2.5" fill="none" stroke-linecap="round"/>
       </svg>
       <h1>CorroMap</h1>
-      <button class="visits" id="visitBtn" hidden title="Visits to CorroMap">👁 <span id="visitN">–</span></button>
+      <button class="visits" id="visitBtn" hidden title="Visits to CorroMap" aria-label="Visit count">👁 <span id="visitN"></span></button>
       <button class="srcLink" id="srcBtn">Sources</button>
     </div>
     <p class="heroSub">Corrosion predictor for metals in water</p>
@@ -1145,7 +1145,7 @@ function visitorId() { let v = store.get(VKEY); if (!v) { v = Math.random().toSt
 function showVisits(d) {
   if (!d || typeof d.visits !== "number") return false;
   const t = `${d.visits.toLocaleString("en-GB")} visits from ${(d.unique || 0).toLocaleString("en-GB")} people`;
-  $("visitN").textContent = d.visits.toLocaleString("en-GB"); $("visitBtn").title = t; $("visitBtn").hidden = false; return true;
+  $("visitN").textContent = `${d.visits.toLocaleString("en-GB")} ${d.visits === 1 ? "visit" : "visits"}`; $("visitBtn").title = t; $("visitBtn").hidden = false; return true;
 }
 async function logVisit() {
   try {
