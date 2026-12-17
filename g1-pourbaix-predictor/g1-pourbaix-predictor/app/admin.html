@@ -42,6 +42,7 @@
     <div class="card" style="margin-top:14px">
       <input id="q" placeholder="Filter by name, city, country…" style="width:min(380px,100%)">
       <select id="ty"><option value="">All</option><option value="visit">Visits</option><option value="name">Names given</option></select>
+      <select id="site" aria-label="Website"><option value="corromap">corromap</option></select>
       <button id="ref">Refresh</button> <button id="csv">Download CSV</button>
       <div class="scroll" style="margin-top:10px"><table><thead><tr><th>Time (Pakistan)</th><th>Name</th><th>Place</th><th>Device</th><th>Came from</th><th>Type</th></tr></thead><tbody id="tb"></tbody></table></div>
       <p class="muted">Locations come from the visitor's network (Vercel), so they are approximate. Names appear only if the visitor typed one.</p>
@@ -60,10 +61,11 @@ async function load() {
   const key = $("key").value.trim(); if (!key) { $("msg").textContent = "Type your key."; return; }
   $("msg").textContent = "Loading…";
   try {
-    const r = await fetch("/api/visitors?limit=5000", { headers:{ "x-admin-key": key } }); const d = await r.json();
+    const r = await fetch("/api/visitors?limit=5000&site=" + encodeURIComponent($("site").value || "corromap"), { headers:{ "x-admin-key": key } }); const d = await r.json();
     if (!r.ok) { $("msg").textContent = d.error || "Error " + r.status; return; }
     try { sessionStorage.setItem("cm_admin", key); } catch (e) {}
     $("msg").textContent = ""; $("out").hidden = false; rows = d.rows;
+    const cur = $("site").value; $("site").innerHTML = (d.sites || ["corromap"]).map(s => `<option${s === cur ? " selected" : ""}>${esc(s)}</option>`).join("");
     $("sV").textContent = d.visits.toLocaleString("en-GB"); $("sU").textContent = d.unique.toLocaleString("en-GB"); $("sN").textContent = d.named.toLocaleString("en-GB");
     const today = new Date().toLocaleDateString("en-GB", { timeZone:"Asia/Karachi" });
     $("sT").textContent = rows.filter(x => x.type === "visit" && new Date(x.t).toLocaleDateString("en-GB", { timeZone:"Asia/Karachi" }) === today).length;
@@ -83,7 +85,7 @@ function csv() {
   const body = rows.map(x => [x.t, x.type, x.name, x.city, x.country, x.device, x.ref, x.vid].map(q).join(","));
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([[head.join(","), ...body].join("\n")], { type:"text/csv" })); a.download = "corromap_visitors.csv"; a.click();
 }
-$("go").onclick = load; $("ref").onclick = load; $("csv").onclick = csv; $("q").oninput = render; $("ty").onchange = render;
+$("go").onclick = load; $("ref").onclick = load; $("csv").onclick = csv; $("q").oninput = render; $("ty").onchange = render; $("site").onchange = load;
 $("key").addEventListener("keydown", e => { if (e.key === "Enter") load(); });
 try { const k = sessionStorage.getItem("cm_admin"); if (k) { $("key").value = k; load(); } } catch (e) {}
 </script>

@@ -3,7 +3,7 @@
 //   SHEET_WEBHOOK_URL  the Google Apps Script web-app URL (see google-sheet/suggestions.gs)
 //   SHEET_SECRET       the same secret you typed in that script
 // Optional: TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID for a phone alert, Upstash Redis for a backup copy.
-const { ready, redis, clean } = require("./_store");
+const { ready, redis, clean, siteName, keyPrefix, cors } = require("./_store");
 
 async function toSheet(row) {
   const url = process.env.SHEET_WEBHOOK_URL;
@@ -32,6 +32,7 @@ async function notify(text) {
 }
 
 module.exports = async (req, res) => {
+  if (cors(req, res)) return;
   res.setHeader("Cache-Control", "no-store");
   if (req.method !== "POST") return res.status(405).json({ error: "Use POST." });
   let b = req.body;
@@ -39,12 +40,16 @@ module.exports = async (req, res) => {
   b = b || {};
   const text = String(b.text || "").replace(/[\u0000-\u0008\u000b-\u001f]/g, "").trim().slice(0, 1000);
   if (text.length < 5) return res.status(400).json({ error: "Write a few words first." });
+  const site = siteName(b.site), k = keyPrefix(site);
+  const context = clean(b.context, 120);
   const row = {
     time: new Date().toISOString(),
     kind: clean(b.kind, 40),
     text,
     name: clean(b.name, 60),
-    context: clean(b.context, 120),
+    // The sheet has no separate column for the website, so other sites are named at the start of "What they were looking at".
+    context: site === "corromap" ? context : `[${site}] ${context}`.trim(),
+    site,
     country: clean(req.headers["x-vercel-ip-country"], 4),
     city: clean((() => { try { return decodeURIComponent(req.headers["x-vercel-ip-city"] || ""); } catch (e) { return ""; } })(), 60),
   };
@@ -53,15 +58,15 @@ module.exports = async (req, res) => {
   try {
     // Simple spam guard: at most 10 suggestions per browser per hour (only when Redis is connected).
     if (ready()) {
-      const [n] = await redis([["INCR", `cm:sg:${vid}`], ["EXPIRE", `cm:sg:${vid}`, 3600]]);
+      const [n] = await redis([["INCR", `${k}:sg:${vid}`], ["EXPIRE", `${k}:sg:${vid}`, 3600]]);
       if (Number(n) > 10) return res.status(429).json({ error: "Thanks! That's a lot of suggestions for one hour; please try again later." });
     }
     let sheet = false;
     try { sheet = await toSheet(row); } catch (e) { sheet = false; }
     let saved = false;
-    if (ready()) { await redis([["LPUSH", "cm:suggest", JSON.stringify(Object.assign({ vid, sheet }, row))], ["LTRIM", "cm:suggest", 0, 1999]]); saved = true; }
+    if (ready()) { await redis([["SADD", "sites", site], ["LPUSH", `${k}:suggest`, JSON.stringify(Object.assign({ vid, sheet }, row))], ["LTRIM", `${k}:suggest`, 0, 1999]]); saved = true; }
     if (!sheet && !saved) return res.status(503).json({ error: "Suggestions are not set up yet on this site." });
-    await notify(`CorroMap suggestion (${row.kind}) from ${row.name || "anonymous"}${row.city ? ", " + row.city : ""}:\n${text}`);
+    await notify(`${site} suggestion (${row.kind}) from ${row.name || "anonymous"}${row.city ? ", " + row.city : ""}:\n${text}`);
     return res.status(200).json({ ok: true, sheet });
   } catch (e) {
     return res.status(500).json({ error: "Could not send it. Please try again." });

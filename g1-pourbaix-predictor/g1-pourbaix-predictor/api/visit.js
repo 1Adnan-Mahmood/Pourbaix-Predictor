@@ -1,7 +1,7 @@
-// GET  /api/visit -> { visits, unique }
-// POST /api/visit -> logs one visit (or a name), returns { visits, unique }
-// Optional phone alert on every visit: set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in Vercel.
-const { ready, redis, clean } = require("./_store");
+// GET  /api/visit?site=NAME -> { visits, unique }
+// POST /api/visit            -> logs one visit (or a name) for body.site, returns { visits, unique }
+// site defaults to "corromap". Optional phone alert: TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID.
+const { ready, redis, clean, siteName, keyPrefix, cors } = require("./_store");
 
 const decode = (x) => { try { return decodeURIComponent(x || ""); } catch (e) { return x || ""; } };
 
@@ -19,24 +19,29 @@ async function notify(text) {
 }
 
 module.exports = async (req, res) => {
+  if (cors(req, res)) return;
   res.setHeader("Cache-Control", "no-store");
   if (!ready()) return res.status(503).json({ error: "Visit storage is not set up yet." });
   try {
-    if (req.method === "GET") {
-      const [v, u] = await redis([["GET", "cm:visits"], ["SCARD", "cm:visitors"]]);
-      return res.status(200).json({ visits: Number(v) || 0, unique: Number(u) || 0 });
-    }
-    if (req.method !== "POST") return res.status(405).json({ error: "Use GET or POST." });
-
     let b = req.body;
     if (typeof b === "string") { try { b = JSON.parse(b); } catch (e) { b = {}; } }
     b = b || {};
+    const site = siteName(req.method === "GET" ? (req.query && req.query.site) : b.site);
+    const k = keyPrefix(site);
+
+    if (req.method === "GET") {
+      const [v, u] = await redis([["GET", `${k}:visits`], ["SCARD", `${k}:visitors`]]);
+      return res.status(200).json({ site, visits: Number(v) || 0, unique: Number(u) || 0 });
+    }
+    if (req.method !== "POST") return res.status(405).json({ error: "Use GET or POST." });
+
     const vid = clean(b.vid, 40) || "anon";
     const h = req.headers;
     const ua = clean(h["user-agent"], 200);
     const entry = {
       t: new Date().toISOString(),
       type: b.nameOnly ? "name" : "visit",
+      site,
       vid,
       name: clean(b.name, 60),
       country: clean(h["x-vercel-ip-country"], 4),
@@ -44,23 +49,23 @@ module.exports = async (req, res) => {
       city: clean(decode(h["x-vercel-ip-city"]), 60),
       device: /mobile|android|iphone|ipad/i.test(ua) ? "phone/tablet" : "computer",
       ref: clean(b.ref, 200),
-      page: clean(b.page, 40),
+      page: clean(b.page, 80),
     };
 
-    const cmds = [["HGET", "cm:names", vid]];
-    if (entry.name) cmds.push(["HSET", "cm:names", vid, entry.name]);
-    if (!b.nameOnly) cmds.push(["INCR", "cm:visits"], ["SADD", "cm:visitors", vid]);
-    cmds.push(["LPUSH", "cm:log", JSON.stringify(entry)], ["LTRIM", "cm:log", 0, 4999], ["GET", "cm:visits"], ["SCARD", "cm:visitors"]);
+    const cmds = [["SADD", "sites", site], ["HGET", `${k}:names`, vid]];
+    if (entry.name) cmds.push(["HSET", `${k}:names`, vid, entry.name]);
+    if (!b.nameOnly) cmds.push(["INCR", `${k}:visits`], ["SADD", `${k}:visitors`, vid]);
+    cmds.push(["LPUSH", `${k}:log`, JSON.stringify(entry)], ["LTRIM", `${k}:log`, 0, 4999], ["GET", `${k}:visits`], ["SCARD", `${k}:visitors`]);
     const out = await redis(cmds);
     const visits = Number(out[out.length - 2]) || 0, unique = Number(out[out.length - 1]) || 0;
 
-    const who = entry.name || out[0] || "Someone";
+    const who = entry.name || out[1] || "Someone";
     const where = [entry.city, entry.country].filter(Boolean).join(", ") || "unknown place";
     await notify(b.nameOnly
-      ? `CorroMap: a visitor from ${where} gave their name: ${entry.name}`
-      : `CorroMap visit #${visits}: ${who} from ${where}, on a ${entry.device}${entry.ref ? `, came from ${entry.ref}` : ""}`);
+      ? `${site}: a visitor from ${where} gave their name: ${entry.name}`
+      : `${site} visit #${visits}: ${who} from ${where}, on a ${entry.device}${entry.ref ? `, came from ${entry.ref}` : ""}`);
 
-    return res.status(200).json({ visits, unique });
+    return res.status(200).json({ site, visits, unique });
   } catch (e) {
     return res.status(500).json({ error: "Could not record the visit." });
   }
